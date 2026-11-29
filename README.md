@@ -1,7 +1,12 @@
 M2R-ParallelQuicksort
 =====================
 
-This small project aims at teaching 2nd year master students how to
-improve their experimental methodology.
+- Rabii Abouaissa :
+  - `analysis_rabii.ipynb`: the notebook with the code, plots and comments
+  - `analysis_rabii.md`: summary (exploration, hypotheses, what was done, findings, conclusion)
+- Yassine Ouahmanes:
+  - `analysis_yassine.ipynb`: the notebook with the code, plots and comments
+  - `analysis_yassine.md`: summary
+- `takeaways.md`: comparison of the two analyses and of the runs on both machines (TODO)
 
-The [journal](journal.org) contains all information and experimental reports.
+The data of each run is in `data/`, and the journal of what was done day by day is in `journal.md`.

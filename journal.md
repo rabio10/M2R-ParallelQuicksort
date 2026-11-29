@@ -85,3 +85,9 @@ Conclusions:
 - Sequence plots are flat and lag plots have no shape, so the runs are independent and identically distributed and the CLT applies to the means.
 - The two 5M sittings differ. The slow start and the slow Built-in runs of the first one were gone in the second.
 - Fastest algorithm at 95% confidence: Built-in or Sequential at 100 (no significant difference), Built-in at 1000, Sequential at 1M (Parallel 20% slower), Parallel at 10M (8% faster than Sequential). Parallel and Sequential are equal at 5M, so on this machine Parallel overtakes Sequential between 5M and 10M.
+
+
+## 2026-11-29: 
+Rabii and Yassine
+
+We met to organize the work and we agreed to make a takeaway document of our analyses to compare our results since we are using two different machines with different setups.
