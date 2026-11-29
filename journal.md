@@ -14,23 +14,19 @@ Conclusions:
 
 
 ## 2026-10-18: Sequential vs parallel threshold
+**Author:** Yassine OUAHMANE
 
-**Author** Yassine OUAHMANE
+Goal: find the array size from which parallel beats sequential on my laptop (i7-1185G7, 4 cores / 8 threads).
 
-**Goal:** find the array size from which the parallel quicksort beats the sequential one on my laptop (i7-1185G7, 4 cores / 8 threads).
+- Wrote `scripts/run_threshold_benchmark.sh`: 26 sizes from 100 to 10M, 20 runs each, in random order. Data in `data/yassine-HP-EliteBook-840-G8-Notebook-PC_2026-10-18/`.
+- Analysis in `analysis_yassine.ipynb` (part 1).
 
-**What I did**
-- Installed the missing tools (`build-essential`, `python3-venv`) and built `src/parallelQuicksort` with the existing Makefile (`-O0`).
-- Wrote `scripts/run_threshold_benchmark.sh`. It runs 26 log-spaced sizes from 1e2 to 1e7, 20 repetitions each, in shuffled order, and writes a CSV.
-- Ran it once (~6.5 min). Data and machine info are in `data/yassine-HP-EliteBook-840-G8-Notebook-PC_2026-10-18/`.
-- Analysed the results in `analysis_yassine.ipynb` (Python venv in `.venv/`): time vs size, paired speed-up seq/par with bootstrap CI, and a Wilcoxon test per size.
+Conclusions:
 
-**Results**
-- Sequential is much faster for small arrays, because the parallel version always creates ~2000 threads.
-- Break-even is around **400k–600k elements** (interpolated median crossing ≈ 440k).
-- Parallel is reliably faster from **1M elements** on, but the gain stays small (≈1.3× at 1e7).
-
-**To try next:** compile with `-O2`, vary `THREAD_LEVEL`, and replace `rand()` in `partition` (global lock) to see how the threshold moves.
+- Sequential is much faster for small arrays, because parallel always creates about 2000 threads.
+- The threshold is around **400k to 600k elements**. From 1M, parallel wins almost every run.
+- But the gain is small: about 1.3x at 10M.
+- Next: try bigger arrays, `-O2` and a smaller `THREAD_LEVEL`.
 
 ## 2026-10-21: meeting and discussion
 **Author:** Rabii Abouaissa
@@ -59,13 +55,16 @@ Conclusions:
 ## 2026-10-22: very big arrays
 **Author:** Yassine OUAHMANE
 
-After the meeting we wanted to see if parallel finally wins by a lot when the arrays are really big, so I pushed the sizes way up: 10M, 20M, 50M, 100M and 200M, 5 runs each in random order (`scripts/run_large_benchmark.sh`). I didn't go further than 200M because the program keeps ~24 bytes per element (the two arrays + the qsort buffer), so 200M is already ~5 GB, and one run at that size takes almost 3 min. Data is in `data/yassine-HP-EliteBook-840-G8-Notebook-PC_2026-10-22/`, analysis at the end of `analysis_yassine.ipynb`.
+After the meeting: does parallel get much better with very big arrays?
 
-The run took more than 1h instead of ~25 min. One built-in run at 50M "took" 2390 s... I checked the logs and the laptop went to sleep in the middle of it (I left it on battery). Since the program measures with `gettimeofday`, the sleeping time got counted. I removed that point; the others look fine. Next time: plug the charger and disable sleep.
+- Wrote `scripts/run_large_benchmark.sh`: 10M, 20M, 50M, 100M, 200M, 5 runs each, random order. I stopped at 200M (about 5 GB of memory). Data in `data/yassine-HP-EliteBook-840-G8-Notebook-PC_2026-10-22/`.
+- Analysis in `analysis_yassine.ipynb` (part 2).
 
-What I got: parallel is faster than the two others at every size, every run. But the speed-up doesn't really grow, it stays around 1.3–1.45x against sequential (best at 50M) and only 1.1–1.2x against built-in, and it's a bit lower at 200M. So bigger arrays don't fix it, the problem is more in the code (one thread does the first partition alone, all threads share `rand()`, and it's compiled in `-O0`). I think the next thing to try is changing the code/compilation rather than the sizes, to see if the limit is the code itself or the resources of the machine (if the speed-up goes up on the same laptop with only the code changed, then it was the code).
+Conclusions:
 
-Lesson learned from the sleep thing: before starting a long benchmark, make sure the computer stays awake for the whole time and nothing can suspend it. That means plugging the charger, turning off automatic suspend / screen lock in the settings (or running the script with `systemd-inhibit ./scripts/run_large_benchmark.sh` so the system can't go to sleep while it runs), and not closing the lid. Otherwise you get crazy values like this 2390 s, or even negative times like Rabii had, because `gettimeofday` follows the real clock and doesn't care if the machine was sleeping. It would also be better to measure with `clock_gettime(CLOCK_MONOTONIC)` in the code, and to quickly check the system logs after a long run to see if there was a suspend.
+- Parallel is the fastest at every size, but the speed-up stops at about 1.3x to 1.45x against sequential. Bigger arrays don't fix it, so the limit is probably the code.
+- One run "took" 2390 s: the laptop went to sleep (on battery) and `gettimeofday` counted the sleep. I removed it.
+- Lesson: plug the charger and disable sleep before a long benchmark, and measure with `CLOCK_MONOTONIC`.
 
 ## 2026-11-10: distribution of the run times
 **Author:** Rabii Abouaissa
@@ -91,3 +90,16 @@ Conclusions:
 Rabii and Yassine
 
 We met to organize the work and we agreed to make a takeaway document of our analyses to compare our results since we are using two different machines with different setups.
+
+## 2026-11-29: distribution of runs and quick profile
+**Author:** Yassine OUAHMANE
+
+- Looked at the distribution of the 20 runs at 1000, 1M and 10M (data from 10-18, notebook section 6). At 1000 a few runs are much slower; at 10M the times are close to normal. So the bigger the array, the more stable the times.
+- The speed-up stays at about 1.4x, so I profiled the program with `strace` at 5M (`data/yassine-HP-EliteBook-840-G8-Notebook-PC_2026-11-29/strace_5M.txt`). Most of the system calls are `futex` (about 17 800 calls for about 1 900 threads), so the threads wait on a lock, probably `rand()` in `partition`.
+- I looked it up on [Stack Overflow](https://stackoverflow.com/questions/29135158/should-i-use-rand-or-rand-r): `rand()` has one hidden state for the whole program, protected by a lock, so only one thread can use it at a time. `rand_r()` takes its own seed, so each thread can have its own and there is no lock.
+
+Conclusions:
+
+- The bigger the array, the more stable the times.
+- The small speed-up probably comes from the threads waiting on the `rand()` lock, not from the size of the arrays.
+- Next: replace `rand()` with `rand_r()` (one seed per thread) and measure again. If the speed-up goes up, the lock was the problem.
